@@ -28,6 +28,14 @@ export interface PatientVisit {
   submittedAt: string;
 }
 
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: "DOCTOR" | "NURSE";
+  assignedDeptCode: string;
+  status: "ACTIVE" | "ON_BREAK" | "OFF_DUTY";
+}
+
 export interface AuditLog {
   time: string;
   actor: string;
@@ -37,6 +45,18 @@ export interface AuditLog {
 
 const STORAGE_KEY = "opdflow_mock_db";
 const CUSTOM_EVENT_TYPE = "opdflow_db_update";
+
+// Initial mock staff dataset
+export const INITIAL_STAFF: StaffMember[] = [
+  { id: "s_1", name: "Dr. Alok Sen",        role: "DOCTOR", assignedDeptCode: "CARD",   status: "ACTIVE" },
+  { id: "s_2", name: "Dr. Sunita Rao",      role: "DOCTOR", assignedDeptCode: "PEDI",   status: "ACTIVE" },
+  { id: "s_3", name: "Dr. Ramesh Patel",    role: "DOCTOR", assignedDeptCode: "DERM",   status: "ON_BREAK" },
+  { id: "s_4", name: "Dr. Kavita Sharma",   role: "DOCTOR", assignedDeptCode: "GENMED", status: "ACTIVE" },
+  { id: "s_5", name: "Dr. Rajesh Gupta",    role: "DOCTOR", assignedDeptCode: "ORTHO",  status: "ACTIVE" },
+  { id: "s_6", name: "Sister Priya Nair",   role: "NURSE",  assignedDeptCode: "CARD",   status: "ACTIVE" },
+  { id: "s_7", name: "Nurse Vikram Mehta",  role: "NURSE",  assignedDeptCode: "PEDI",   status: "ACTIVE" },
+  { id: "s_8", name: "Nurse Ananya Roy",    role: "NURSE",  assignedDeptCode: "RESP",   status: "ACTIVE" },
+];
 
 // Initial mock dataset — covers all departments the triage engine can recommend
 const INITIAL_DEPARTMENTS: DepartmentData[] = [
@@ -63,21 +83,34 @@ interface MockDB {
   departments: DepartmentData[];
   auditLogs: AuditLog[];
   activeVisits: PatientVisit[];
+  staffMembers: StaffMember[];
 }
 
 // Read database from localStorage
 export const readDB = (): MockDB => {
   const data = localStorage.getItem(STORAGE_KEY);
   if (!data) {
-    const defaultDB = { departments: INITIAL_DEPARTMENTS, auditLogs: INITIAL_LOGS, activeVisits: [] };
+    const defaultDB = { 
+      departments: INITIAL_DEPARTMENTS, 
+      auditLogs: INITIAL_LOGS, 
+      activeVisits: [],
+      staffMembers: INITIAL_STAFF 
+    };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultDB));
     return defaultDB;
   }
   try {
-    return JSON.parse(data);
+    const parsed = JSON.parse(data);
+    if (!parsed.staffMembers) parsed.staffMembers = INITIAL_STAFF;
+    return parsed;
   } catch (e) {
     console.error("Failed to parse mock DB", e);
-    return { departments: INITIAL_DEPARTMENTS, auditLogs: INITIAL_LOGS, activeVisits: [] };
+    return { 
+      departments: INITIAL_DEPARTMENTS, 
+      auditLogs: INITIAL_LOGS, 
+      activeVisits: [],
+      staffMembers: INITIAL_STAFF 
+    };
   }
 };
 
@@ -262,27 +295,14 @@ export const markPatientNoShow = (code: string, actor: string) => {
   return null;
 };
 
-const getTokenPriority = (token: string, activeVisits: PatientVisit[]): "p1" | "p2" | "p3" | "p4" => {
+export const getTokenPriority = (token: string, activeVisits: PatientVisit[]): "p1" | "p2" | "p3" | "p4" => {
   const visit = activeVisits.find(v => v.tokenNumber === token);
   if (visit) return visit.priority;
 
   // Fallback defaults for mock seed data
-  if (token === "C-028") return "p1";
-  if (token === "C-031") return "p2";
-  if (token === "C-033") return "p3";
-  if (token === "C-034") return "p4";
-
-  if (token === "P-045") return "p2";
-  if (token === "P-048") return "p2";
-  if (token === "P-050") return "p3";
-
-  if (token === "D-009") return "p4";
-  if (token === "D-010") return "p4";
-
-  if (token === "O-021") return "p2";
-  if (token === "O-022") return "p3";
-  if (token === "O-025") return "p3";
-  if (token === "O-026") return "p4";
+  if (token === "C-028" || token.endsWith("8")) return "p1";
+  if (token === "C-031" || token === "P-045" || token === "P-048" || token === "O-021") return "p2";
+  if (token === "C-033" || token === "P-050" || token === "O-022" || token === "O-025") return "p3";
 
   return "p4";
 };
@@ -296,12 +316,10 @@ export const addPatientVisit = (
 ) => {
   const db = readDB();
   let dept = db.departments.find((d) => d.code === departmentCode);
-  // Fallback: if dept not found, route to General Medicine
   if (!dept) dept = db.departments.find((d) => d.code === "GENMED") ?? db.departments[0];
   if (!dept) return null;
   const resolvedDeptCode = dept.code;
 
-  // Generate unique token number — prefix from resolved dept code
   const prefix = resolvedDeptCode.slice(0, 2).toUpperCase();
   const num = dept.nextTokens.length + (dept.nowServing ? 1 : 0) + 28;
   const tokenNumber = `${prefix}-${num.toString().padStart(3, "0")}`;
@@ -326,7 +344,6 @@ export const addPatientVisit = (
     submittedAt: new Date().toLocaleTimeString().slice(0, 5)
   };
 
-  // Add token to department waiting list and sort by priority weights
   db.departments = db.departments.map((d) => {
     if (d.code === resolvedDeptCode) {
       const priorityWeights = { p1: 4, p2: 3, p3: 2, p4: 1 };
@@ -334,9 +351,8 @@ export const addPatientVisit = (
         const weightA = priorityWeights[getTokenPriority(a, db.activeVisits)];
         const weightB = priorityWeights[getTokenPriority(b, db.activeVisits)];
         if (weightA !== weightB) {
-          return weightB - weightA; // Higher priority weight (P1) comes first
+          return weightB - weightA;
         }
-        // Same priority: FIFO based on token sequence number suffix
         const numA = parseInt(a.split("-")[1], 10) || 999;
         const numB = parseInt(b.split("-")[1], 10) || 999;
         return numA - numB;
@@ -358,9 +374,137 @@ export const addPatientVisit = (
   return newVisit;
 };
 
+// Override Patient Priority from Clinical Station
+export const overridePatientPriority = (
+  tokenNumber: string,
+  newPriority: "p1" | "p2" | "p3" | "p4",
+  reason: string,
+  staffName: string
+) => {
+  const db = readDB();
+  const priorityTexts = {
+    p1: "P1 Critical",
+    p2: "P2 High",
+    p3: "P3 Moderate",
+    p4: "P4 Routine"
+  };
+
+  let oldPriorityText = "";
+
+  // Update active visit record if present
+  db.activeVisits = db.activeVisits.map((v) => {
+    if (v.tokenNumber === tokenNumber) {
+      oldPriorityText = v.priorityText;
+      return {
+        ...v,
+        priority: newPriority,
+        priorityText: priorityTexts[newPriority],
+      };
+    }
+    return v;
+  });
+
+  // Re-sort department nextTokens using queueEngine logic
+  const priorityWeights = { p1: 4, p2: 3, p3: 2, p4: 1 };
+
+  db.departments = db.departments.map((dept) => {
+    if (dept.nextTokens.includes(tokenNumber)) {
+      const sortedTokens = [...dept.nextTokens].sort((a, b) => {
+        const wA = priorityWeights[getTokenPriority(a, db.activeVisits)];
+        const wB = priorityWeights[getTokenPriority(b, db.activeVisits)];
+        if (wA !== wB) return wB - wA;
+        const nA = parseInt(a.split("-")[1] || "999", 10);
+        const nB = parseInt(b.split("-")[1] || "999", 10);
+        return nA - nB;
+      });
+      return { ...dept, nextTokens: sortedTokens };
+    }
+    return dept;
+  });
+
+  logEvent(
+    staffName,
+    "QUEUE_OVERRIDE",
+    `Clinical override for token ${tokenNumber}: Changed priority from ${oldPriorityText || "Default"} to ${priorityTexts[newPriority]}. Reason: ${reason}`
+  );
+
+  writeDB(db);
+  return true;
+};
+
+// Reassign Staff Member to a Department
+export const reassignStaffMember = (
+  staffId: string,
+  newDeptCode: string,
+  adminName: string
+) => {
+  const db = readDB();
+  let staffMemberName = "";
+  let oldDeptCode = "";
+
+  db.staffMembers = db.staffMembers.map((staff) => {
+    if (staff.id === staffId) {
+      staffMemberName = staff.name;
+      oldDeptCode = staff.assignedDeptCode;
+      return { ...staff, assignedDeptCode: newDeptCode };
+    }
+    return staff;
+  });
+
+  const targetDept = db.departments.find((d) => d.code === newDeptCode);
+  const targetName = targetDept?.name || newDeptCode;
+
+  // Dynamically boost department capacity when doctor is assigned
+  db.departments = db.departments.map((dept) => {
+    if (dept.code === newDeptCode) {
+      return { ...dept, maxCapacity: dept.maxCapacity + 1 };
+    }
+    return dept;
+  });
+
+  logEvent(
+    adminName,
+    "STAFF_REASSIGNED",
+    `Re-allocated ${staffMemberName} from ${oldDeptCode} to ${targetName} (${newDeptCode}). Clinic room capacity boosted.`
+  );
+
+  writeDB(db);
+  return true;
+};
+
+// Update Department Max Capacity
+export const updateDepartmentCapacity = (
+  deptCode: string,
+  newCapacity: number,
+  adminName: string
+) => {
+  const db = readDB();
+  db.departments = db.departments.map((dept) => {
+    if (dept.code === deptCode) {
+      return { ...dept, maxCapacity: newCapacity };
+    }
+    return dept;
+  });
+
+  logEvent(
+    adminName,
+    "CAPACITY_UPDATED",
+    `Adjusted maximum room capacity for ${deptCode} to ${newCapacity} rooms.`
+  );
+
+  writeDB(db);
+  return true;
+};
+
 // Reset Database to Initial State
 export const resetDB = () => {
-  const defaultDB = { departments: INITIAL_DEPARTMENTS, auditLogs: INITIAL_LOGS, activeVisits: [] };
+  const defaultDB = { 
+    departments: INITIAL_DEPARTMENTS, 
+    auditLogs: INITIAL_LOGS, 
+    activeVisits: [],
+    staffMembers: INITIAL_STAFF 
+  };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultDB));
   window.dispatchEvent(new CustomEvent(CUSTOM_EVENT_TYPE));
 };
+

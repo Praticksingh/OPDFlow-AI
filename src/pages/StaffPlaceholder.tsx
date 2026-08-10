@@ -8,26 +8,47 @@ import {
   CheckCircle, 
   Clock, 
   AlertTriangle,
-  UserPlus
+  UserPlus,
+  ShieldAlert,
+  SlidersHorizontal,
+  Camera
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Dialog } from "../components/ui/dialog";
 import { TriageRuleCard } from "../components/ui/TriageRuleCard";
+import { QRScannerModal } from "../components/ui/QRScannerModal";
 import { useMockDB } from "../hooks/useMockDB";
 import { 
   setDepartmentStatus, 
   callNextPatient, 
   completeCurrentPatient, 
-  markPatientNoShow 
+  markPatientNoShow,
+  overridePatientPriority
 } from "../utils/mockState";
+import { checkQueueAging } from "../utils/queueEngine";
+import { readEmergencyState } from "../utils/emergencyEngine";
+import { generateVirtualRoomUrl } from "../utils/telehealthEngine";
+import { Siren, Video } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+
+import { broadcastTokenCall, speakMedicalCall } from "../utils/broadcastEngine";
 
 export const StaffPlaceholder: React.FC = () => {
   const [selectedDeptCode, setSelectedDeptCode] = useState("CARD");
   const [isConfirmActionOpen, setIsConfirmActionOpen] = useState(false);
   const [confirmDetails, setConfirmDetails] = useState({ title: "", desc: "", action: () => {} });
+  
+  // Phase 3: Priority filter & override modal state
+  const [priorityFilter, setPriorityFilter] = useState<"ALL" | "p1" | "p2" | "p3" | "p4">("ALL");
+  const [isOverrideOpen, setIsOverrideOpen] = useState(false);
+  const [overrideTargetToken, setOverrideTargetToken] = useState("");
+  const [overrideTargetPriority, setOverrideTargetPriority] = useState<"p1" | "p2" | "p3" | "p4">("p1");
+  const [overrideReasonText, setOverrideReasonText] = useState("");
+
+  // Phase 4: QR Intake Scanner Modal State
+  const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
 
   const db = useMockDB();
   const { profile, user } = useAuth();
@@ -53,7 +74,6 @@ export const StaffPlaceholder: React.FC = () => {
         duration: "Just Started"
       };
     } else {
-      // Fallback for initial mock C-027, P-044, D-009, O-018
       const fallbackNames: Record<string, string> = {
         "C-027": "Subhash K. (Anonymized)",
         "P-044": "Rohan M. (Anonymized)",
@@ -87,6 +107,7 @@ export const StaffPlaceholder: React.FC = () => {
     return dept.nextTokens.map(token => {
       const visit = db.activeVisits.find(v => v.tokenNumber === token);
       if (visit) {
+        const aging = checkQueueAging(visit.submittedAt, visit.priority);
         return {
           token: visit.tokenNumber,
           priority: visit.priority,
@@ -94,6 +115,8 @@ export const StaffPlaceholder: React.FC = () => {
           wait: `Sub: ${visit.submittedAt}`,
           status: visit.status,
           symptom: visit.mainSymptom || "—",
+          isAging: aging.isAging,
+          waitedMinutes: aging.waitedMinutes
         };
       }
       
@@ -110,15 +133,36 @@ export const StaffPlaceholder: React.FC = () => {
         wait: "Est. 15 Mins",
         status: "WAITING",
         symptom: "Symptom Intake Complete",
+        isAging: false,
+        waitedMinutes: 0
       };
     });
   };
 
-  const queueList = getQueueList();
+  const rawQueueList = getQueueList();
+  const queueList = priorityFilter === "ALL" 
+    ? rawQueueList 
+    : rawQueueList.filter(item => item.priority === priorityFilter);
 
   const triggerConfirmation = (title: string, desc: string, action: () => void) => {
     setConfirmDetails({ title, desc, action });
     setIsConfirmActionOpen(true);
+  };
+
+  const openOverrideModal = (token: string, currentPriority: "p1" | "p2" | "p3" | "p4") => {
+    setOverrideTargetToken(token);
+    setOverrideTargetPriority(currentPriority);
+    setOverrideReasonText("");
+    setIsOverrideOpen(true);
+  };
+
+  const handleConfirmOverride = () => {
+    if (!overrideTargetToken || !overrideReasonText.trim()) {
+      alert("Please specify a clinical justification reason for the override.");
+      return;
+    }
+    overridePatientPriority(overrideTargetToken, overrideTargetPriority, overrideReasonText, staffName);
+    setIsOverrideOpen(false);
   };
 
   const handlePauseToggle = () => {
@@ -153,12 +197,32 @@ export const StaffPlaceholder: React.FC = () => {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       
+      {/* Phase 10: Emergency Alert Bar */}
+      {(() => {
+        const emergencyState = readEmergencyState();
+        const activeCodeBlue = emergencyState.alerts.find(a => a.status === "ACTIVE");
+        if (!emergencyState.isDisasterSurgeActive && !activeCodeBlue) return null;
+        return (
+          <div className="bg-rose-900 text-white p-4 rounded-xl border-2 border-rose-500 shadow-md flex items-center gap-3 animate-pulse">
+            <Siren className="h-6 w-6 text-amber-300 shrink-0" />
+            <div className="text-xs">
+              <span className="font-extrabold text-sm text-amber-300 uppercase tracking-wider block">
+                {activeCodeBlue ? `🚨 CODE BLUE EMERGENCY — ${activeCodeBlue.departmentCode} (${activeCodeBlue.room})` : "🚨 HOSPITAL DISASTER SURGE ACTIVE"}
+              </span>
+              <span className="text-rose-200">
+                {activeCodeBlue ? `Initiated by ${activeCodeBlue.triggeredBy}. Resuscitation team responding.` : emergencyState.surgeReason}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Staff and Department Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-lg border border-slate-200/80 shadow-premium">
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold text-indigo-600 uppercase tracking-wider">Clinical Station</span>
-            <Badge variant="secondary">Phase 2 · AI Triage</Badge>
+            <Badge variant="secondary">Phase 10 · Emergency Station</Badge>
           </div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
@@ -270,7 +334,19 @@ export const StaffPlaceholder: React.FC = () => {
                       <Clock className="h-3.5 w-3.5" /> Treatment duration: {currentPatient.duration}
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                  <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto flex-wrap">
+                    <Button 
+                      variant="outline"
+                      className="sm:w-auto text-xs border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                      onClick={() => {
+                        const room = generateVirtualRoomUrl(currentPatient.token, dept.code);
+                        window.open(room.roomUrl, "_blank");
+                      }}
+                    >
+                      <Video className="h-3.5 w-3.5 mr-1 text-indigo-600" />
+                      <span>Tele-Health Video</span>
+                    </Button>
+
                     <Button 
                       variant="outline" 
                       className="sm:w-auto text-xs"
@@ -304,28 +380,55 @@ export const StaffPlaceholder: React.FC = () => {
 
           {/* Waiting List - Collapsible on small viewports */}
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-2">
                 <Users className="h-5 w-5 text-slate-400" />
-                <span>Waiting Room Queue</span>
+                <span>Waiting Room Queue ({queueList.length})</span>
               </h2>
-              <Button 
-                size="sm" 
-                disabled={dept.nextTokens.length === 0 || !!dept.nowServing || isQueuePaused || isBreakActive}
-                onClick={() => triggerConfirmation(
-                  "Call Next Patient?",
-                  "This will advance the queue and call the next eligible patient according to priority. (Priority-based FIFO).",
-                  () => callNextPatient(dept.code, staffName)
-                )}
-              >
-                <UserPlus className="h-4 w-4 mr-1.5" />
-                <span>Call Next Patient</span>
-              </Button>
+              
+              <div className="flex items-center gap-2">
+                {/* Priority filter buttons */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400 ml-1" />
+                  {(["ALL", "p1", "p2", "p3", "p4"] as const).map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setPriorityFilter(p)}
+                      className={`px-2 py-1 rounded transition-colors ${
+                        priorityFilter === p 
+                          ? "bg-white text-slate-800 shadow-xs font-bold" 
+                          : "text-slate-500 hover:text-slate-700"
+                      }`}
+                    >
+                      {p === "ALL" ? "All" : p.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+
+                <Button 
+                  size="sm" 
+                  disabled={dept.nextTokens.length === 0 || !!dept.nowServing || isQueuePaused || isBreakActive}
+                  onClick={() => triggerConfirmation(
+                    "Call Next Patient?",
+                    "This will advance the queue and call the next eligible patient according to priority. (Priority-based FIFO).",
+                    () => {
+                      const called = callNextPatient(dept.code, staffName);
+                      if (called) {
+                        broadcastTokenCall(called, dept.code, dept.name, dept.room);
+                        speakMedicalCall(called, dept.name, dept.room);
+                      }
+                    }
+                  )}
+                >
+                  <UserPlus className="h-4 w-4 mr-1.5" />
+                  <span>Call Next Patient</span>
+                </Button>
+              </div>
             </div>
 
             {queueList.length > 0 ? (
               <>
-                                {/* Desktop View Table */}
+                {/* Desktop View Table */}
                 <div className="hidden sm:block bg-white border border-slate-200/80 rounded-lg overflow-hidden shadow-sm">
                   <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-600">
                     <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-xs">
@@ -334,7 +437,7 @@ export const StaffPlaceholder: React.FC = () => {
                         <th className="px-4 py-3">Priority</th>
                         <th className="px-4 py-3">Chief Complaint</th>
                         <th className="px-4 py-3">Queued</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
@@ -350,7 +453,14 @@ export const StaffPlaceholder: React.FC = () => {
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
                                 <div className={`w-1 h-8 rounded-full ${priorityBar[patient.priority] ?? "bg-slate-300"}`} />
-                                <span className="font-bold text-slate-800">{patient.token}</span>
+                                <div>
+                                  <span className="font-bold text-slate-800">{patient.token}</span>
+                                  {patient.isAging && (
+                                    <span className="block text-[9px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 w-max mt-0.5">
+                                      SLA Delayed ({patient.waitedMinutes}m)
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </td>
                             <td className="px-4 py-3">
@@ -362,10 +472,16 @@ export const StaffPlaceholder: React.FC = () => {
                               </span>
                             </td>
                             <td className="px-4 py-3 text-xs text-slate-500">{patient.wait}</td>
-                            <td className="px-4 py-3">
-                              <span className="text-xs uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
-                                {patient.status}
-                              </span>
+                            <td className="px-4 py-3 text-right">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs text-slate-600 hover:text-indigo-600 hover:border-indigo-300"
+                                onClick={() => openOverrideModal(patient.token, patient.priority)}
+                              >
+                                <ShieldAlert className="h-3.5 w-3.5 mr-1 text-slate-400" />
+                                <span>Override</span>
+                              </Button>
                             </td>
                           </tr>
                         );
@@ -374,7 +490,7 @@ export const StaffPlaceholder: React.FC = () => {
                   </table>
                 </div>
 
-                                {/* Mobile View Stacked Cards */}
+                {/* Mobile View Stacked Cards */}
                 <div className="block sm:hidden space-y-3">
                   {queueList.map((patient) => {
                     const priorityBorder: Record<string, string> = {
@@ -384,22 +500,34 @@ export const StaffPlaceholder: React.FC = () => {
                       p4: "border-l-teal-500",
                     };
                     return (
-                      <div key={patient.token} className={`bg-white border border-slate-200 border-l-4 ${priorityBorder[patient.priority] ?? "border-l-slate-300"} rounded-lg p-4 space-y-2 shadow-sm`}>
+                      <div key={patient.token} className={`bg-white border border-slate-200 border-l-4 ${priorityBorder[patient.priority] ?? "border-l-slate-300"} rounded-lg p-4 space-y-2.5 shadow-sm`}>
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-slate-800 text-base">{patient.token}</span>
                           <Badge variant={patient.priority}>{patient.priorityText}</Badge>
                         </div>
+                        {patient.isAging && (
+                          <div className="text-xs text-rose-700 font-semibold bg-rose-50 px-2 py-1 rounded border border-rose-200 flex items-center gap-1">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            <span>SLA Breach: Waiting {patient.waitedMinutes} mins</span>
+                          </div>
+                        )}
                         {/* Symptom tag */}
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold">
                           {(patient as any).symptom || "—"}
                         </span>
-                        <div className="flex justify-between items-center text-xs text-slate-500">
+                        <div className="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-100">
                           <span className="flex items-center gap-1">
                             <Clock className="h-3 w-3" /> Queued: {patient.wait}
                           </span>
-                          <span className="bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-slate-600">
-                            {patient.status}
-                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => openOverrideModal(patient.token, patient.priority)}
+                          >
+                            <ShieldAlert className="h-3 w-3 mr-1 text-slate-400" />
+                            <span>Override</span>
+                          </Button>
                         </div>
                       </div>
                     );
@@ -416,28 +544,28 @@ export const StaffPlaceholder: React.FC = () => {
 
         </div>
 
-        {/* Right Column: Physical Flow Scanner Placeholder */}
+        {/* Right Column: Physical Flow Scanner Station */}
         <div className="space-y-6">
           <h2 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-2">
             <Scan className="h-5 w-5 text-slate-400" />
-            <span>QR Scanner (Intake/Outtake)</span>
+            <span>QR Scanner Station</span>
           </h2>
 
-          <Card className="border-dashed border-2 border-slate-300 bg-slate-50/50 flex flex-col justify-center items-center py-12 text-center">
-            <div className="h-16 w-16 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4 animate-pulse">
-              <Scan className="h-8 w-8" />
+          <Card className="border-teal-200 bg-gradient-to-br from-white to-teal-50/30 flex flex-col justify-center items-center py-10 text-center shadow-md">
+            <div className="h-16 w-16 rounded-full bg-teal-100 border border-teal-200 flex items-center justify-center text-teal-700 mb-4 animate-pulse">
+              <Camera className="h-8 w-8" />
             </div>
-            <h3 className="font-semibold text-slate-700">QR Scanner Standby</h3>
-            <p className="text-xs text-slate-400 max-w-[200px] mt-1.5 leading-relaxed">
-              Scan in incoming patient QR codes at the clinic door to change their state from WAITING to CHECKED_IN.
+            <h3 className="font-semibold text-slate-800">Clinic Door Intake Scanner</h3>
+            <p className="text-xs text-slate-500 max-w-[220px] mt-1.5 leading-relaxed">
+              Scan patient digital OPD QR passes to verify token authenticity and update status to CHECKED IN.
             </p>
             <Button 
-              variant="outline" 
               size="sm" 
-              className="mt-5"
-              onClick={() => alert("QR Scanner webcam interface initializes in Phase 6.")}
+              className="mt-5 shadow-sm bg-teal-700 hover:bg-teal-800 text-white"
+              onClick={() => setIsQRScannerOpen(true)}
             >
-              Open Camera Test
+              <Scan className="h-4 w-4 mr-1.5" />
+              <span>Launch QR Scanner</span>
             </Button>
           </Card>
         </div>
@@ -454,6 +582,57 @@ export const StaffPlaceholder: React.FC = () => {
         onConfirm={confirmDetails.action}
         variant="danger"
       />
+
+      {/* Phase 3: Clinical Priority Override Modal */}
+      <Dialog
+        isOpen={isOverrideOpen}
+        onClose={() => setIsOverrideOpen(false)}
+        title={`Override Priority — Token ${overrideTargetToken}`}
+        description="Clinical staff can manually escalate or de-escalate patient priority. Every override is logged to the system audit trail."
+        confirmText="Submit Clinical Override"
+        onConfirm={handleConfirmOverride}
+      >
+        <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+              Select New Priority Tier:
+            </label>
+            <select
+              value={overrideTargetPriority}
+              onChange={(e) => setOverrideTargetPriority(e.target.value as any)}
+              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 bg-white text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="p1">P1 Critical — Immediate Consultation Floor</option>
+              <option value="p2">P2 High — Urgent Attention Needed</option>
+              <option value="p3">P3 Moderate — Standard Priority</option>
+              <option value="p4">P4 Routine — Low Priority</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+              Clinical Override Reason (Mandatory Audit):
+            </label>
+            <textarea
+              rows={3}
+              value={overrideReasonText}
+              onChange={(e) => setOverrideReasonText(e.target.value)}
+              placeholder="e.g. Patient exhibits signs of acute respiratory distress / oxygen saturation drop."
+              className="w-full text-sm border border-slate-300 rounded-md p-2.5 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Phase 4: QR Intake Scanner Station Modal */}
+      <QRScannerModal
+        isOpen={isQRScannerOpen}
+        onClose={() => setIsQRScannerOpen(false)}
+        staffName={staffName}
+      />
+
     </div>
   );
 };
+
+

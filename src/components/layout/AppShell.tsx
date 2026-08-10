@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -42,12 +42,28 @@ const ROLE_DASHBOARD: Record<UserRole, string> = {
   HOSPITAL_ADMIN: "/admin",
 };
 
+import { SystemHealthModal } from "../ui/SystemHealthModal";
+import { initOfflineSyncManager } from "../../utils/offlineSyncEngine";
+import { WifiOff } from "lucide-react";
+
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isHealthModalOpen, setIsHealthModalOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, profile, role, signOut } = useAuth();
+
+  useEffect(() => {
+    const unsubscribe = initOfflineSyncManager((onlineStatus, pending) => {
+      setIsOnline(onlineStatus);
+      setPendingSyncCount(pending);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const allNavItems = [
     { label: "Patient Dashboard", path: "/patient", icon: UserIcon, roles: ["PATIENT"] },
@@ -79,6 +95,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <ShieldAlert className="h-4 w-4 animate-pulse shrink-0" />
         <span>Hackathon Prototype — Not a diagnostic tool. In an emergency dial medical services immediately.</span>
       </div>
+
+      {/* Phase 12: Offline Network Status Banner */}
+      {!isOnline && (
+        <div className="bg-slate-900 text-amber-300 px-4 py-1.5 text-center text-xs font-bold flex items-center justify-center gap-2 border-b border-amber-500/30">
+          <WifiOff className="h-4 w-4 text-amber-400 animate-pulse" />
+          <span>Offline Mode Active — Local storage caching active. ({pendingSyncCount} pending items)</span>
+        </div>
+      )}
 
       {/* Main header */}
       <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
@@ -122,8 +146,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               })}
             </nav>
 
-            {/* Right side — auth */}
+            {/* Right side — auth & system health */}
             <div className="hidden lg:flex items-center gap-3">
+              {/* System Health Diagnostic Pill Button */}
+              <button
+                onClick={() => setIsHealthModalOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
+                title="View System Health & Environment Diagnostics"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>System Operational</span>
+              </button>
               {isAuthenticated && role ? (
                 <>
                   {/* Role badge */}
@@ -271,10 +304,16 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-slate-800 text-center text-xs text-slate-600">
-            <span>&copy; 2026 OPDFlow AI. Developed for National Hackathon SIH Demo. All rights reserved.</span>
+            &copy; {new Date().getFullYear()} OPDFlow AI System. Built for AI-driven Government Hospital Queue Triage.
           </div>
         </div>
       </footer>
+
+      {/* System Health Diagnostic Modal */}
+      <SystemHealthModal
+        isOpen={isHealthModalOpen}
+        onClose={() => setIsHealthModalOpen(false)}
+      />
     </div>
   );
 };

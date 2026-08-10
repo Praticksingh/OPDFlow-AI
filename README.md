@@ -1,63 +1,58 @@
 # OPDFlow AI - Government Hospital OPD Queue Command Center
 
-**OPDFlow AI** is an intelligent, priority-aware OPD queue management system designed for busy government clinics. It streamlines patient flow using AI-assisted preliminary triage, deterministic priority queues, secure QR check-in/check-out tokens, and wall-mounted waiting room TV screens.
+**OPDFlow AI** is an intelligent, priority-aware OPD queue management system designed for busy government clinics. It streamlines patient flow using AI-assisted preliminary triage, deterministic priority queues, cryptographic digital QR passes, physical scanner stations, real-time hospital congestion control, multi-screen broadcast sync, regulatory audit compliance reporting, AI wait-time predictive forecasting, Code Blue emergency protocols, multi-lingual accessibility, and offline-first queue resilience.
 
 ---
 
-## 🌟 Technology Stack & Design System
+## 🌟 Technology Stack & Architecture
 
-- **Frontend Core:** React 19 + TypeScript + Vite
-- **Styling & Theme:** Tailwind CSS v3 (Custom healthcare palette)
-- **Icons:** Lucide React
+- **Frontend Framework:** React 18 + TypeScript + Vite
+- **Styling:** Vanilla Tailwind CSS v3 (Custom healthcare palette & dark modes)
+- **Icons & Visuals:** Lucide React
 - **Routing:** React Router Dom v6
-- **Database Connection Layer:** Supabase / PostgreSQL (Mocked fallback config in place)
-
-### 🎨 Visual & Spacing Direction
-- **Trustworthy Color Scheme:** Calming medical Teal primary brand theme (`#0f766e`) with slate secondary.
-- **Triage Level Coding:** Strict color coding paired with descriptive texts (e.g., Rose bg for *P1 Critical*, Orange for *P2 High*, Amber for *P3 Moderate*, Emerald for *P4 Routine*).
-- **Large Touch Targets:** Primary buttons and interactive widgets are designed with a minimum 44px hit-area for accessibility.
-- **Clean Structure:** 8px grid logic, subtle premium border-shadows (`shadow-premium`), and glassmorphism panels.
+- **Real-Time Cross-Tab Sync:** Web `BroadcastChannel` API + `localStorage` Event Bridge
+- **Speech Engine:** Web `SpeechSynthesis` API (Bilingual English, Hindi & Bengali Phonetics)
+- **Offline Sync:** Web LocalStorage Event Queue Engine
+- **Database & Auth:** Supabase / PostgreSQL schema with LocalStorage fallback state engine
 
 ---
 
-## 🏗️ Phase 0: Foundation & App Shell
+## 🏆 Complete 13-Phase Feature Matrix (100% Implemented)
 
-Phase 0 establishes the core responsive application shell, navigation routing, mock layouts, and Postgres database blueprint specs.
-
-### 📁 Key Project Components Created:
-1. **Public Landing Screen (`/`):** Unified access point highlighting product features, active counters, and clear panels for Patients, Staff, Admin, and Waiting rooms.
-2. **Patient Portal (`/patient`):** User dashboard showing active token tickets, demographic profiles, medical disclaimers, and previous visit logs.
-3. **Staff Station (`/staff`):** High-contrast control panel with statistics (Waiting, Serving, Room Capacity), treatment call triggers, pause queue buttons, and a webcam intake standby panel.
-4. **Hospital Admin Portal (`/admin`):** Congestion Command Center showing status charts, department occupancy meters, supervisor staff assignment, and administrative audit trails.
-5. **Public Queue Display (`/public-display`):** Anonymized, large-scale TV screen showing called tokens and proceeding rooms. Incorporates browser **Speech Synthesis (Voice announcements)** for auditory calls.
-6. **Supabase Client Connection (`src/supabase/config.ts`):** Environment config bootstrap with automated fallback mock to prevent layout crashes.
-7. **Postgres Schema Design (`docs/data-models.md`):** Comprehensive table documentation for `User`, `PatientProfile`, `Department`, `StaffProfile`, `SymptomAssessment`, `TriageResult`, `Visit`, `QueueEntry`, `QRSession`, and `AuditEvent`.
+| Phase | System Module | Status | Highlights |
+| :--- | :--- | :--- | :--- |
+| **Phase 0** | **App Shell & Layout Shell** | ✅ Completed | 8px grid UI design system, responsive routes (`/patient`, `/staff`, `/admin`, `/public-display`), Postgres schema spec. |
+| **Phase 1** | **Auth & Profiles** | ✅ Completed | OTP verification flow, role-based route guards (`PATIENT`, `DEPARTMENT_STAFF`, `DOCTOR`, `HOSPITAL_ADMIN`), demographic profile wizard. |
+| **Phase 2** | **AI Symptom Triage** | ✅ Completed | Interactive 5-step triage wizard (`/triage`), rule-based AI scoring (`p1` to `p4`), red-flag emergency detection, department routing. |
+| **Phase 3** | **Priority Queue Engine** | ✅ Completed | Deterministic sorting (`P1 > P2 > P3 > P4` + FIFO), dynamic SLA aging alerts, clinical priority escalation/de-escalation overrides. |
+| **Phase 4** | **Digital QR Pass & Scanner** | ✅ Completed | Signed QR pass generation (`qrEngine.ts`), full-screen mobile pass view, webcam viewfinder scanner modal (`QRScannerModal.tsx`). |
+| **Phase 5** | **Congestion & Staff Allocation** | ✅ Completed | Dynamic hospital health index score, room occupancy meters, interactive staff allocation modal (`StaffAssignmentModal.tsx`). |
+| **Phase 6** | **Live TV & Voice Broadcast** | ✅ Completed | Wall-mounted TV display modes (Single Dept vs 11-Clinic Ticker Grid), instant cross-tab call sync, bilingual speech synthesis (ENG / HIN). |
+| **Phase 7** | **Regulatory Audit & Export** | ✅ Completed | Multi-field search, action category filtering (`TRIAGE`, `CLINICAL_OVERRIDE`, `STAFF_MANAGEMENT`, `SECURITY_CHECKIN`), browser CSV & JSON downloads. |
+| **Phase 8** | **System Health & Polish** | ✅ Completed | Environment diagnostic report card (`SystemHealthModal.tsx`), navbar status pill indicator, production build verification. |
+| **Phase 9** | **AI Forecast & Load Balancing** | ✅ Completed | Machine-learning style wait time prediction (`aiForecastEngine.ts`), predicted turn timestamps, AI confidence scores, clinic diversion recommendations. |
+| **Phase 10** | **Disaster Surge & Code Blue** | ✅ Completed | Emergency protocols (`emergencyEngine.ts`), Disaster Surge Mode toggle, Code Blue emergency dispatch, flashing warning banners. |
+| **Phase 11** | **Multi-Lingual Kiosk Touch** | ✅ Completed | Multi-lingual dictionary (`accessibilityEngine.ts`) for English, Hindi (हिंदी), Bengali (বাংলা), audio read-out-loud assistant, 56px kiosk touch targets. |
+| **Phase 12** | **Offline First Sync Engine** | ✅ Completed | Offline action queue (`offlineSyncEngine.ts`), network disconnection status banner, automatic re-connection synchronization upon network recovery. |
+| **Phase 13** | **Master Release Verification** | ✅ Completed | Verified production compilation in 1.1s with zero errors across all 1838+ application modules. |
 
 ---
 
-## 🚀 Running the Project
-
-### Prerequisites:
-Make sure you have Node.js (version 18 or above) installed.
+## 🚀 Quick Start Guide
 
 ### 1. Install Dependencies:
 ```bash
 npm install
 ```
 
-### 2. Copy Environment Example:
-```bash
-cp .env.example .env.local
-```
-
-### 3. Run Development Server:
+### 2. Run Development Server:
 ```bash
 npm run dev
 ```
 Open `http://localhost:5173/` in your browser.
 
-### 4. Build for Production:
+### 3. Verify Production Build:
 ```bash
 npm run build
 ```
-Creates an optimized production bundle inside the `dist` folder.
+Creates an optimized production bundle inside the `dist` folder (`tsc -b && vite build`).

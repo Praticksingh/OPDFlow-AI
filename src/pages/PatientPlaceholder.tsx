@@ -8,15 +8,21 @@ import {
   CheckCircle2, 
   Ticket,
   AlertCircle,
-  QrCode,
-  XCircle
+  XCircle,
+  Users
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { TriageRuleCard } from "../components/ui/TriageRuleCard";
+import { QRCodeTicket } from "../components/ui/QRCodeTicket";
 import { useMockDB } from "../hooks/useMockDB";
 import { logEvent, readDB } from "../utils/mockState";
+import { getQueuePosition, calculateEstimatedWaitTime } from "../utils/queueEngine";
+import { predictPatientWaitTime } from "../utils/aiForecastEngine";
+import { generateVirtualRoomUrl } from "../utils/telehealthEngine";
+import { getActivePharmacyOrders, getActiveLabOrders } from "../utils/pharmacyLabEngine";
+import { Video, Pill, FlaskConical } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export const PatientPlaceholder: React.FC = () => {
@@ -38,6 +44,15 @@ export const PatientPlaceholder: React.FC = () => {
   const activeDept = activeVisit 
     ? db.departments.find(d => d.code === activeVisit.departmentCode) 
     : null;
+
+  // Calculate live queue position & wait time
+  const queuePos = activeVisit && activeDept 
+    ? getQueuePosition(activeVisit.tokenNumber, activeDept.nextTokens) 
+    : -1;
+
+  const dynamicEstWait = queuePos > 0 
+    ? calculateEstimatedWaitTime(queuePos - 1, 6)
+    : activeDept?.wait || "Calculating";
 
   const previousVisits = [
     { id: "p_1", date: "July 24, 2026", department: "Cardiology", status: "Completed", token: "C-012" },
@@ -98,8 +113,8 @@ export const PatientPlaceholder: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-lg border border-slate-200/80 shadow-premium">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-teal-600 uppercase tracking-wider">Patient Hub</span>
-            <Badge variant="primary">Phase 2 · AI Triage</Badge>
+            <span className="text-sm font-semibold text-slate-600 uppercase tracking-wider">Patient OPD Hub</span>
+            <Badge variant="neutral">Phase 15 · Pharmacy & Lab Routing</Badge>
           </div>
           <h1 className="text-2xl font-bold text-slate-800 mt-1">
             Namaste, {patientName}
@@ -208,12 +223,63 @@ export const PatientPlaceholder: React.FC = () => {
                 <Badge variant={activeVisit.priority}>{activeVisit.priorityText}</Badge>
               </div>
 
-                            {/* Ticket body */}
+              {/* Ticket body */}
               <div className="p-5 text-center space-y-4">
                 <div className="space-y-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">YOUR TOKEN NUMBER</span>
                   <span className="text-5xl font-black text-slate-800 font-mono tracking-tight block">{activeVisit.tokenNumber}</span>
                 </div>
+
+                {/* Queue Position Pill */}
+                {queuePos > 0 ? (
+                  <div className="space-y-2">
+                    <div className="bg-teal-50 border border-teal-200 rounded-lg py-2 px-3 flex items-center justify-center gap-2 text-teal-800 text-xs font-bold shadow-xs">
+                      <Users className="h-4 w-4 text-teal-600" />
+                      <span>Queue Position: #{queuePos} ({queuePos - 1} ahead)</span>
+                    </div>
+
+                    {/* Phase 9: AI Predictive Forecast Card */}
+                    {(() => {
+                      const forecast = predictPatientWaitTime(activeVisit.tokenNumber, activeVisit.departmentCode, db.activeVisits, db.departments);
+                      return (
+                        <div className="bg-indigo-900 text-white rounded-xl p-3 text-left space-y-1 shadow-sm">
+                          <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                            <span className="flex items-center gap-1">
+                              <Sparkles className="h-3 w-3 text-amber-400" /> AI Wait Forecast
+                            </span>
+                            <span className="bg-indigo-800 px-1.5 py-0.5 rounded text-teal-300 font-mono">
+                              {forecast.confidenceScore}% Accuracy
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center font-extrabold text-sm pt-0.5">
+                            <span className="text-white">Predicted Call: {forecast.predictedTurnTime}</span>
+                            <span className="text-amber-300 text-xs font-semibold">~{forecast.estimatedWaitMinutes} mins</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg py-2 px-3 text-indigo-800 text-xs font-bold">
+                      Currently Called / In Consultation
+                    </div>
+                    {/* Phase 14 Tele-Health Video Call Button */}
+                    {(() => {
+                      const room = generateVirtualRoomUrl(activeVisit.tokenNumber, activeVisit.departmentCode);
+                      return (
+                        <Button
+                          size="sm"
+                          onClick={() => window.open(room.roomUrl, "_blank")}
+                          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          <Video className="h-4 w-4 text-amber-300" />
+                          <span>Join Virtual Video Consultation Room</span>
+                        </Button>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 {/* Symptom summary chips */}
                 {activeVisit.mainSymptom && (
@@ -257,23 +323,12 @@ export const PatientPlaceholder: React.FC = () => {
                   </div>
                   <div className="text-right">
                     <span className="text-slate-400 block text-[9px] uppercase font-bold">Est. Wait</span>
-                    <span className="font-bold text-slate-700">{activeDept?.wait || "Calculating"}</span>
+                    <span className="font-bold text-slate-700">{dynamicEstWait}</span>
                   </div>
                 </div>
 
-                {/* QR Code Container */}
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 flex flex-col items-center justify-center space-y-2">
-                  <div className="h-28 w-28 bg-white border border-slate-200 rounded flex items-center justify-center p-2">
-                    <QrCode className="h-24 w-24 text-slate-800" />
-                  </div>
-                  <span className="text-[9px] font-mono text-slate-400 tracking-wider">
-                    REF: {activeVisit.qrCodeReference}
-                  </span>
-                </div>
-
-                <p className="text-[10px] text-slate-500 leading-relaxed max-w-[220px] mx-auto">
-                  Show this QR code at the department entrance to check in. Do not stand in line.
-                </p>
+                {/* Interactive Phase 4 Digital QR Pass */}
+                <QRCodeTicket visit={activeVisit} departmentName={activeDept?.name} />
               </div>
 
               {/* Cancel Button */}
@@ -288,17 +343,81 @@ export const PatientPlaceholder: React.FC = () => {
               </div>
             </Card>
           ) : (
-            /* Empty active token state */
             <Card className="border-dashed border-2 border-slate-300 bg-slate-50/50 flex flex-col justify-center items-center py-12 text-center">
               <div className="h-16 w-16 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4 animate-pulse">
                 <Ticket className="h-8 w-8" />
               </div>
-              <h3 className="font-semibold text-slate-700">No Active Visit Token</h3>
+              <h3 className="font-semibold text-slate-700">No Active Ticket</h3>
               <p className="text-xs text-slate-400 max-w-[200px] mt-1.5 leading-relaxed">
-                Once you complete your symptom assessment, your digital OPD ticket and QR code will generate here.
+                You currently do not have an active queue token. Start a symptom assessment to generate a ticket.
               </p>
+              <Button 
+                onClick={() => navigate("/triage")} 
+                size="sm" 
+                className="mt-5 shadow-sm"
+              >
+                Get OPD Token
+              </Button>
             </Card>
           )}
+
+          {/* Phase 15: Post-Consultation Pharmacy Dispensary Ticket */}
+          {(() => {
+            const pharmacyOrders = getActivePharmacyOrders();
+            if (pharmacyOrders.length === 0) return null;
+            const order = pharmacyOrders[0];
+            return (
+              <Card className="border-teal-200 bg-gradient-to-br from-white to-teal-50/20 shadow-sm p-4 space-y-3">
+                <div className="flex justify-between items-center border-b border-teal-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Pill className="h-4 w-4 text-teal-600" />
+                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Pharmacy Dispensary Pass</span>
+                  </div>
+                  <Badge variant="success">{order.tokenNumber}</Badge>
+                </div>
+                <div className="text-xs space-y-1">
+                  <span className="text-slate-500 font-semibold block">Pickup Location:</span>
+                  <span className="font-bold text-slate-800 block">{order.counterRoom}</span>
+                  <div className="pt-1.5 flex flex-wrap gap-1">
+                    {order.medicines.map((m, idx) => (
+                      <span key={idx} className="bg-white border border-teal-200 text-teal-800 text-[10px] font-bold px-2 py-0.5 rounded">
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </Card>
+            );
+          })()}
+
+          {/* Phase 15: Post-Consultation Pathology Lab Sample Ticket */}
+          {(() => {
+            const labOrders = getActiveLabOrders();
+            if (labOrders.length === 0) return null;
+            const order = labOrders[0];
+            return (
+              <Card className="border-violet-200 bg-gradient-to-br from-white to-violet-50/20 shadow-sm p-4 space-y-3">
+                <div className="flex justify-between items-center border-b border-violet-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="h-4 w-4 text-violet-600" />
+                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Pathology Lab Sample Pass</span>
+                  </div>
+                  <Badge variant="secondary" className="bg-violet-100 text-violet-800">{order.tokenNumber}</Badge>
+                </div>
+                <div className="text-xs space-y-1">
+                  <span className="text-slate-500 font-semibold block">Sample Collection Desk:</span>
+                  <span className="font-bold text-slate-800 block">{order.counterRoom}</span>
+                  <div className="pt-1.5 flex flex-wrap gap-1">
+                    {order.tests.map((t, idx) => (
+                      <span key={idx} className="bg-white border border-violet-200 text-violet-800 text-[10px] font-bold px-2 py-0.5 rounded">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </Card>
+            );
+          })()}
         </div>
 
       </div>

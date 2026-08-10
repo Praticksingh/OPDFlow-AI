@@ -17,9 +17,17 @@ import {
   QrCode,
   Clock,
   ChevronRight,
+  Volume2,
+  Globe
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { addPatientVisit } from "../utils/mockState";
+import { 
+  getTranslation, 
+  speakTriageQuestion, 
+  LANGUAGE_OPTIONS, 
+  type LanguageCode 
+} from "../utils/accessibilityEngine";
 import {
   BODY_SYSTEMS,
   SYMPTOMS,
@@ -65,6 +73,7 @@ export const PatientTriage: React.FC = () => {
   const patientName = profile?.fullName ?? user?.email?.split("@")[0] ?? "Guest";
 
   // Wizard state
+  const [lang, setLang] = useState<LanguageCode>("EN");
   const [step, setStep] = useState(0);
   const [selectedSystem, setSelectedSystem] = useState<BodySystem | null>(null);
   const [selectedSymptomIds, setSelectedSymptomIds] = useState<string[]>([]);
@@ -499,23 +508,58 @@ export const PatientTriage: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">
-            Symptom Triage
-          </h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">
+              {getTranslation("triageTitle", lang)}
+            </h1>
+            <Badge variant="neutral">Phase 11 · Multi-Lingual Kiosk Touch</Badge>
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Hi <span className="font-semibold text-teal-700">{patientName}</span> — let's assess your symptoms and find the right department.
+            Hi <span className="font-semibold text-teal-700">{patientName}</span> &mdash; {getTranslation("triageSubtitle", lang)}
           </p>
         </div>
-        {step < 5 && (
-          <button
-            onClick={() => navigate("/patient")}
-            className="text-xs text-slate-400 hover:text-slate-600 font-semibold transition-colors"
+
+        {/* Phase 11 Accessibility & Language Controls */}
+        <div className="flex items-center gap-2">
+          {/* Language Selector Dropdown */}
+          <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
+            <Globe className="h-3.5 w-3.5 text-slate-400 ml-1.5 mr-1" />
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.code}
+                onClick={() => setLang(opt.code)}
+                className={`px-2 py-0.5 rounded transition-colors ${
+                  lang === opt.code ? "bg-teal-700 text-white font-bold" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {opt.nativeName}
+              </button>
+            ))}
+          </div>
+
+          {/* Read Out Loud Button */}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => speakTriageQuestion(getTranslation("triageSubtitle", lang), lang)}
+            title="Read triage instructions out loud"
+            className="text-xs"
           >
-            Cancel ✕
-          </button>
-        )}
+            <Volume2 className="h-4 w-4 text-teal-600 mr-1" />
+            <span className="hidden sm:inline">Audio</span>
+          </Button>
+
+          {step < 5 && (
+            <button
+              onClick={() => navigate("/patient")}
+              className="text-xs text-slate-400 hover:text-slate-600 font-semibold transition-colors"
+            >
+              Cancel ✕
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stepper */}
