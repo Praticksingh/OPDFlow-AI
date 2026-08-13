@@ -3,13 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { 
   Sparkles, 
   ArrowRight, 
-  Calendar, 
   Clock, 
-  CheckCircle2, 
   Ticket,
   AlertCircle,
   XCircle,
-  Users
+  Users,
+  ClipboardPlus,
+  Stethoscope,
+  FileClock,
+  UserCheck
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -24,11 +26,14 @@ import { generateVirtualRoomUrl } from "../utils/telehealthEngine";
 import { getActivePharmacyOrders, getActiveLabOrders } from "../utils/pharmacyLabEngine";
 import { Video, Pill, FlaskConical } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
+import { LanguageSwitcher } from "../components/ui/LanguageSwitcher";
 
 export const PatientPlaceholder: React.FC = () => {
   const navigate = useNavigate();
   const db = useMockDB();
   const { profile, user } = useAuth();
+  const { t } = useLanguage();
 
   const patientName = profile?.fullName ?? user?.email?.split("@")[0] ?? "Guest";
   
@@ -55,8 +60,8 @@ export const PatientPlaceholder: React.FC = () => {
     : activeDept?.wait || "Calculating";
 
   const previousVisits = [
-    { id: "p_1", date: "July 24, 2026", department: "Cardiology", status: "Completed", token: "C-012" },
-    { id: "p_2", date: "June 11, 2026", department: "Pediatrics", status: "Completed", token: "P-044" }
+    { id: "p_1", date: "July 24, 2026", department: "Cardiology", status: t("patient.statusCompleted"), token: "C-012" },
+    { id: "p_2", date: "June 11, 2026", department: "Pediatrics", status: t("patient.statusCompleted"), token: "P-044" }
   ];
 
   // Resolve dynamic completed visits from localStorage
@@ -69,7 +74,7 @@ export const PatientPlaceholder: React.FC = () => {
       id: v.id,
       date: `Today, ${v.submittedAt}`,
       department: db.departments.find(d => d.code === v.departmentCode)?.name || v.departmentCode,
-      status: v.status === "COMPLETED" ? "Completed" : v.status === "NO_SHOW" ? "No Show" : "Cancelled",
+      status: v.status === "COMPLETED" ? t("patient.statusCompleted") : v.status === "NO_SHOW" ? t("patient.statusNoShow") : t("patient.statusCancelled"),
       token: v.tokenNumber
     }));
 
@@ -113,11 +118,11 @@ export const PatientPlaceholder: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-lg border border-slate-200/80 shadow-premium">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-600 uppercase tracking-wider">Patient OPD Hub</span>
+            <span className="text-sm font-semibold text-slate-600 uppercase tracking-wider">{t("patient.hubTitle")}</span>
             <Badge variant="neutral">Phase 15 · Pharmacy & Lab Routing</Badge>
           </div>
           <h1 className="text-2xl font-bold text-slate-800 mt-1">
-            Namaste, {patientName}
+            {t("patient.greeting")}, {patientName}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {profile?.gender && <span>{profile.gender} · </span>}
@@ -127,9 +132,20 @@ export const PatientPlaceholder: React.FC = () => {
             {profile?.phone && <span>{profile.phone}</span>}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100 shadow-sm">
-          <CheckCircle2 className="h-4 w-4" />
-          <span>Profile Verified</span>
+        
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Header Language Control */}
+          <div className="flex items-center gap-2 bg-teal-50/70 border border-teal-200/80 p-2 rounded-xl">
+            <LanguageSwitcher />
+            <span className="text-[11px] font-medium text-teal-800 hidden md:inline">
+              {t("lang.helperMessage")}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100 shadow-sm">
+            <UserCheck className="h-4 w-4" />
+            <span>{t("patient.profileVerified")}</span>
+          </div>
         </div>
       </div>
 
@@ -144,21 +160,21 @@ export const PatientPlaceholder: React.FC = () => {
           <Card className="border-teal-100 bg-gradient-to-br from-white to-teal-50/10">
             <CardHeader>
               <div className="h-12 w-12 rounded-lg bg-teal-100 flex items-center justify-center text-teal-600 mb-2">
-                <Sparkles className="h-6 w-6" />
+                <ClipboardPlus className="h-7 w-7" />
               </div>
-              <CardTitle className="text-xl">Do you have symptoms today?</CardTitle>
+              <CardTitle className="text-xl">{t("patient.symptomTitle")}</CardTitle>
               <CardDescription>
-                Start our guided symptom intake assistant. Our AI will analyze your symptoms to provide a preliminary triage recommendation to direct you to the correct department queue.
+                {t("patient.symptomDesc")}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-500 space-y-2">
                 <div className="flex gap-2 text-amber-700 font-semibold">
                   <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>Important Medical Disclaimer</span>
+                  <span>{t("patient.disclaimerTitle")}</span>
                 </div>
                 <p>
-                  This assessment is a hackathon prototype helper for routing purposes and does not substitute professional clinical diagnostics, medical treatment, or healthcare thresholds.
+                  {t("patient.disclaimerDesc")}
                 </p>
               </div>
             </CardContent>
@@ -168,8 +184,8 @@ export const PatientPlaceholder: React.FC = () => {
                 disabled={!!activeVisit}
                 className="w-full sm:w-auto shadow-md"
               >
-                <Sparkles className="h-4 w-4 mr-1.5" />
-                <span>Start AI Triage Assessment</span>
+                <Stethoscope className="h-4 w-4 mr-1.5" />
+                <span>{t("patient.startAssessment")}</span>
                 <ArrowRight className="h-4 w-4 ml-1.5" />
               </Button>
             </CardFooter>
@@ -178,8 +194,8 @@ export const PatientPlaceholder: React.FC = () => {
           {/* Previous Visits Table */}
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-slate-400" />
-              <span>Previous Visits Log</span>
+              <FileClock className="h-5 w-5 text-teal-600" />
+              <span>{t("patient.previousVisits")}</span>
             </h2>
             
             <div className="space-y-3">
@@ -208,7 +224,7 @@ export const PatientPlaceholder: React.FC = () => {
         <div>
           <h2 className="text-lg font-bold text-slate-800 tracking-tight mb-4 flex items-center gap-2">
             <Ticket className="h-5 w-5 text-slate-400" />
-            <span>Active Token Status</span>
+            <span>{t("patient.activeTokenStatus")}</span>
           </h2>
 
           {activeVisit ? (
@@ -217,7 +233,7 @@ export const PatientPlaceholder: React.FC = () => {
               {/* Ticket header */}
               <div className="bg-teal-700 text-white px-5 py-4 flex justify-between items-center">
                 <div>
-                  <span className="text-[10px] font-bold tracking-wider uppercase text-teal-200">OPD CLINIC TICKET</span>
+                  <span className="text-[10px] font-bold tracking-wider uppercase text-teal-200">{t("patient.opdTicket")}</span>
                   <h4 className="font-extrabold text-sm uppercase mt-0.5 tracking-tight">{activeDept?.name || activeVisit.departmentCode}</h4>
                 </div>
                 <Badge variant={activeVisit.priority}>{activeVisit.priorityText}</Badge>
@@ -226,7 +242,7 @@ export const PatientPlaceholder: React.FC = () => {
               {/* Ticket body */}
               <div className="p-5 text-center space-y-4">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">YOUR TOKEN NUMBER</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">{t("patient.yourTokenNumber")}</span>
                   <span className="text-5xl font-black text-slate-800 font-mono tracking-tight block">{activeVisit.tokenNumber}</span>
                 </div>
 
@@ -235,7 +251,7 @@ export const PatientPlaceholder: React.FC = () => {
                   <div className="space-y-2">
                     <div className="bg-teal-50 border border-teal-200 rounded-lg py-2 px-3 flex items-center justify-center gap-2 text-teal-800 text-xs font-bold shadow-xs">
                       <Users className="h-4 w-4 text-teal-600" />
-                      <span>Queue Position: #{queuePos} ({queuePos - 1} ahead)</span>
+                      <span>{t("patient.queuePosition")}: #{queuePos} ({queuePos - 1} {t("patient.ahead")})</span>
                     </div>
 
                     {/* Phase 9: AI Predictive Forecast Card */}
@@ -262,7 +278,7 @@ export const PatientPlaceholder: React.FC = () => {
                 ) : (
                   <div className="space-y-2">
                     <div className="bg-indigo-50 border border-indigo-200 rounded-lg py-2 px-3 text-indigo-800 text-xs font-bold">
-                      Currently Called / In Consultation
+                      {t("patient.currentlyCalled")}
                     </div>
                     {/* Phase 14 Tele-Health Video Call Button */}
                     {(() => {
@@ -274,7 +290,7 @@ export const PatientPlaceholder: React.FC = () => {
                           className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm"
                         >
                           <Video className="h-4 w-4 text-amber-300" />
-                          <span>Join Virtual Video Consultation Room</span>
+                          <span>{t("patient.joinVideoCall")}</span>
                         </Button>
                       );
                     })()}
@@ -305,7 +321,7 @@ export const PatientPlaceholder: React.FC = () => {
                     return (
                       <>
                         <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                          <span>Urgency Level</span>
+                          <span>{t("patient.urgencyLevel")}</span>
                           <span className="font-semibold">{activeVisit.priorityText}</span>
                         </div>
                         <div className="w-full bg-slate-100 rounded-full h-2">
@@ -318,11 +334,11 @@ export const PatientPlaceholder: React.FC = () => {
 
                 <div className="flex justify-between items-center text-xs border-y border-slate-100 py-3 px-2">
                   <div className="text-left">
-                    <span className="text-slate-400 block text-[9px] uppercase font-bold">Status</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">{t("patient.status")}</span>
                     <span className="font-bold text-teal-700 uppercase tracking-wide">{activeVisit.status}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-400 block text-[9px] uppercase font-bold">Est. Wait</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">{t("patient.estWait")}</span>
                     <span className="font-bold text-slate-700">{dynamicEstWait}</span>
                   </div>
                 </div>
@@ -338,7 +354,7 @@ export const PatientPlaceholder: React.FC = () => {
                   className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800 hover:underline active-shrink focus:outline-none"
                 >
                   <XCircle className="h-4 w-4" />
-                  <span>Cancel Active Token</span>
+                  <span>{t("patient.cancelToken")}</span>
                 </button>
               </div>
             </Card>
@@ -347,16 +363,16 @@ export const PatientPlaceholder: React.FC = () => {
               <div className="h-16 w-16 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mb-4 animate-pulse">
                 <Ticket className="h-8 w-8" />
               </div>
-              <h3 className="font-semibold text-slate-700">No Active Ticket</h3>
+              <h3 className="font-semibold text-slate-700">{t("patient.noActiveTicket")}</h3>
               <p className="text-xs text-slate-400 max-w-[200px] mt-1.5 leading-relaxed">
-                You currently do not have an active queue token. Start a symptom assessment to generate a ticket.
+                {t("patient.noActiveTicketDesc")}
               </p>
               <Button 
                 onClick={() => navigate("/triage")} 
                 size="sm" 
                 className="mt-5 shadow-sm"
               >
-                Get OPD Token
+                {t("patient.getOpdToken")}
               </Button>
             </Card>
           )}
@@ -371,12 +387,12 @@ export const PatientPlaceholder: React.FC = () => {
                 <div className="flex justify-between items-center border-b border-teal-100 pb-2">
                   <div className="flex items-center gap-2">
                     <Pill className="h-4 w-4 text-teal-600" />
-                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Pharmacy Dispensary Pass</span>
+                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">{t("pass.pharmacyTitle")}</span>
                   </div>
                   <Badge variant="success">{order.tokenNumber}</Badge>
                 </div>
                 <div className="text-xs space-y-1">
-                  <span className="text-slate-500 font-semibold block">Pickup Location:</span>
+                  <span className="text-slate-500 font-semibold block">{t("pass.pickupLocation")}</span>
                   <span className="font-bold text-slate-800 block">{order.counterRoom}</span>
                   <div className="pt-1.5 flex flex-wrap gap-1">
                     {order.medicines.map((m, idx) => (
@@ -400,17 +416,17 @@ export const PatientPlaceholder: React.FC = () => {
                 <div className="flex justify-between items-center border-b border-violet-100 pb-2">
                   <div className="flex items-center gap-2">
                     <FlaskConical className="h-4 w-4 text-violet-600" />
-                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Pathology Lab Sample Pass</span>
+                    <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">{t("pass.labTitle")}</span>
                   </div>
                   <Badge variant="secondary" className="bg-violet-100 text-violet-800">{order.tokenNumber}</Badge>
                 </div>
                 <div className="text-xs space-y-1">
-                  <span className="text-slate-500 font-semibold block">Sample Collection Desk:</span>
+                  <span className="text-slate-500 font-semibold block">{t("pass.sampleDesk")}</span>
                   <span className="font-bold text-slate-800 block">{order.counterRoom}</span>
                   <div className="pt-1.5 flex flex-wrap gap-1">
-                    {order.tests.map((t, idx) => (
+                    {order.tests.map((tItem, idx) => (
                       <span key={idx} className="bg-white border border-violet-200 text-violet-800 text-[10px] font-bold px-2 py-0.5 rounded">
-                        {t}
+                        {tItem}
                       </span>
                     ))}
                   </div>

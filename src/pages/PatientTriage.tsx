@@ -21,9 +21,9 @@ import {
   Globe
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 import { addPatientVisit } from "../utils/mockState";
 import { 
-  getTranslation, 
   speakTriageQuestion, 
   LANGUAGE_OPTIONS, 
   type LanguageCode 
@@ -41,15 +41,6 @@ import {
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Stepper } from "../components/ui/stepper";
-
-const TRIAGE_STEPS = [
-  { label: "Body System",  description: "Affected area" },
-  { label: "Symptoms",     description: "What you feel" },
-  { label: "Severity",     description: "How bad?" },
-  { label: "Context",      description: "Risk factors" },
-  { label: "AI Analysis",  description: "Priority score" },
-  { label: "Confirm",      description: "Get token" },
-];
 
 const SEVERITY_LABELS: Record<number, { label: string; color: string }> = {
   1:  { label: "No pain / Minimal",  color: "text-emerald-600" },
@@ -69,11 +60,13 @@ const SEVERITY_LABELS: Record<number, { label: string; color: string }> = {
 export const PatientTriage: React.FC = () => {
   const navigate = useNavigate();
   const { profile, user } = useAuth();
+  const { language, setLanguage, t, getSymptomName } = useLanguage();
 
   const patientName = profile?.fullName ?? user?.email?.split("@")[0] ?? "Guest";
 
-  // Wizard state
-  const [lang, setLang] = useState<LanguageCode>("EN");
+  // Sync internal triage wizard lang state with centralized LanguageContext
+  const lang: LanguageCode = language === "hi" ? "HI" : "EN";
+  const setLang = (l: LanguageCode) => setLanguage(l === "HI" ? "hi" : "en");
   const [step, setStep] = useState(0);
   const [selectedSystem, setSelectedSystem] = useState<BodySystem | null>(null);
   const [selectedSymptomIds, setSelectedSymptomIds] = useState<string[]>([]);
@@ -93,16 +86,26 @@ export const PatientTriage: React.FC = () => {
   const [generatedVisit, setGeneratedVisit] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const triageStepsLocalized = [
+    { label: t("triage.step0Label"), description: t("triage.step0Desc") },
+    { label: t("triage.step1Label"), description: t("triage.step1Desc") },
+    { label: t("triage.step2Label"), description: t("triage.step2Desc") },
+    { label: t("triage.step3Label"), description: t("triage.step3Desc") },
+    { label: t("triage.step4Label"), description: t("triage.step4Desc") },
+    { label: t("triage.step5Label"), description: t("triage.step5Desc") },
+  ];
+
   // Filtered symptoms for current system + search
   const systemSymptoms = useMemo(() => {
     const base = selectedSystem ? getSymptomsBySystem(selectedSystem) : SYMPTOMS;
     if (!symptomSearch) return base;
     const q = symptomSearch.toLowerCase();
     return base.filter(
-      s => s.label.toLowerCase().includes(q) ||
+      s => getSymptomName(s.id, s.label).toLowerCase().includes(q) ||
+           s.label.toLowerCase().includes(q) ||
            s.keywords.some(k => k.toLowerCase().includes(q))
     );
-  }, [selectedSystem, symptomSearch]);
+  }, [selectedSystem, symptomSearch, language]);
 
   const toggleSymptom = (id: string) => {
     setSelectedSymptomIds(prev =>
@@ -137,7 +140,7 @@ export const PatientTriage: React.FC = () => {
       patientName,
       triageResult.recommendedDeptCode,
       triageResult.priorityCode,
-      selectedSymptomIds.slice(0, 2).map(id => SYMPTOMS.find(s => s.id === id)?.label ?? id).join(", ")
+      selectedSymptomIds.slice(0, 2).map(id => getSymptomName(id)).join(", ")
     );
 
     setGeneratedVisit(visit);
@@ -152,8 +155,8 @@ export const PatientTriage: React.FC = () => {
   const renderStep0 = () => (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-slate-800">Which area is affected?</h2>
-        <p className="text-sm text-slate-400 mt-1">Select the body system closest to your main concern. You can pick specific symptoms next.</p>
+        <h2 className="text-xl font-bold text-slate-800">{t("triage.step0Title")}</h2>
+        <p className="text-sm text-slate-400 mt-1">{t("triage.step0Subtitle")}</p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {(Object.entries(BODY_SYSTEMS) as [BodySystem, typeof BODY_SYSTEMS[BodySystem]][]).map(([system, meta]) => (
@@ -169,7 +172,7 @@ export const PatientTriage: React.FC = () => {
             `}
           >
             <span className="text-3xl leading-none">{meta.emoji}</span>
-            <span className="text-xs font-semibold text-slate-700 leading-tight">{meta.label}</span>
+            <span className="text-xs font-semibold text-slate-700 leading-tight">{t(`sys.${system}`)}</span>
           </button>
         ))}
       </div>
@@ -177,7 +180,7 @@ export const PatientTriage: React.FC = () => {
         onClick={() => { setSelectedSystem(null); setStep(1); }}
         className="w-full py-2.5 text-xs text-slate-500 font-semibold hover:text-teal-600 transition-colors border border-dashed border-slate-300 rounded-lg"
       >
-        Not sure — show me all symptoms
+        {t("triage.notSure")}
       </button>
     </div>
   );
@@ -187,8 +190,8 @@ export const PatientTriage: React.FC = () => {
   const renderStep1 = () => (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-slate-800">Select your symptoms</h2>
-        <p className="text-sm text-slate-400 mt-1">Choose all that apply. Select at least one to continue.</p>
+        <h2 className="text-xl font-bold text-slate-800">{t("triage.step1Title")}</h2>
+        <p className="text-sm text-slate-400 mt-1">{t("triage.step1Subtitle")}</p>
       </div>
 
       {/* Search box */}
@@ -196,7 +199,7 @@ export const PatientTriage: React.FC = () => {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
         <input
           type="text"
-          placeholder="Search symptoms…"
+          placeholder={t("triage.searchSymptoms")}
           value={symptomSearch}
           onChange={e => setSymptomSearch(e.target.value)}
           className="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white"
@@ -206,7 +209,7 @@ export const PatientTriage: React.FC = () => {
       {/* Symptom tags */}
       <div className="max-h-72 overflow-y-auto pr-1 space-y-1.5">
         {systemSymptoms.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-8">No symptoms found for your search.</p>
+          <p className="text-sm text-slate-400 text-center py-8">{t("triage.noSymptoms")}</p>
         ) : (
           systemSymptoms.map(symptom => {
             const isSelected = selectedSymptomIds.includes(symptom.id);
@@ -227,11 +230,11 @@ export const PatientTriage: React.FC = () => {
                   <div className={`h-4 w-4 rounded border-2 flex items-center justify-center shrink-0 transition-all ${isSelected ? "border-teal-500 bg-teal-500" : "border-slate-300"}`}>
                     {isSelected && <CheckCircle2 className="h-3 w-3 text-white" />}
                   </div>
-                  <span className="text-sm font-medium">{symptom.label}</span>
+                  <span className="text-sm font-medium">{getSymptomName(symptom.id, symptom.label)}</span>
                 </div>
                 {symptom.redFlag && (
                   <span className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-full shrink-0 ml-2">
-                    RED FLAG
+                    {t("triage.redFlag")}
                   </span>
                 )}
               </button>
@@ -246,7 +249,7 @@ export const PatientTriage: React.FC = () => {
             const s = SYMPTOMS.find(sy => sy.id === id);
             return s ? (
               <span key={id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-semibold">
-                {s.label}
+                {getSymptomName(id, s.label)}
                 <button onClick={() => toggleSymptom(id)} className="ml-0.5 text-teal-600 hover:text-teal-900">
                   <XCircle className="h-3 w-3" />
                 </button>
@@ -265,16 +268,16 @@ export const PatientTriage: React.FC = () => {
     return (
       <div className="space-y-6">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">How severe are your symptoms?</h2>
-          <p className="text-sm text-slate-400 mt-1">Rate your overall distress level from 1 (none) to 10 (worst possible).</p>
+          <h2 className="text-xl font-bold text-slate-800">{t("triage.step2Title")}</h2>
+          <p className="text-sm text-slate-400 mt-1">{t("triage.step2Subtitle")}</p>
         </div>
 
         {/* Severity slider */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-slate-500 font-medium">1 — No pain</span>
+            <span className="text-sm text-slate-500 font-medium">{t("triage.noPain")}</span>
             <span className={`text-2xl font-extrabold ${sevLabel.color}`}>{severity}</span>
-            <span className="text-sm text-slate-500 font-medium">10 — Extreme</span>
+            <span className="text-sm text-slate-500 font-medium">{t("triage.extreme")}</span>
           </div>
           <input
             type="range"
@@ -303,24 +306,28 @@ export const PatientTriage: React.FC = () => {
 
         {/* Duration */}
         <div className="space-y-2">
-          <h3 className="text-sm font-bold text-slate-700">How long have you had these symptoms?</h3>
+          <h3 className="text-sm font-bold text-slate-700">{t("triage.duration")}</h3>
           <div className="grid grid-cols-1 gap-2">
-            {DURATION_OPTIONS.map(opt => (
-              <button
-                key={opt.label}
-                onClick={() => setSelectedDuration(opt)}
-                className={`
-                  flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-all
-                  ${selectedDuration.label === opt.label
-                    ? "border-teal-500 bg-teal-50 text-teal-800"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"
-                  }
-                `}
-              >
-                <span>{opt.label}</span>
-                {selectedDuration.label === opt.label && <CheckCircle2 className="h-4 w-4 text-teal-600" />}
-              </button>
-            ))}
+            {DURATION_OPTIONS.map((opt, idx) => {
+              const durKeys = ["dur.h05", "dur.h3", "dur.h12", "dur.h48", "dur.h96"];
+              const localizedLabel = t(durKeys[idx]) || opt.label;
+              return (
+                <button
+                  key={opt.label}
+                  onClick={() => setSelectedDuration(opt)}
+                  className={`
+                    flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-all
+                    ${selectedDuration.label === opt.label
+                      ? "border-teal-500 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"
+                    }
+                  `}
+                >
+                  <span>{localizedLabel}</span>
+                  {selectedDuration.label === opt.label && <CheckCircle2 className="h-4 w-4 text-teal-600" />}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -348,28 +355,28 @@ export const PatientTriage: React.FC = () => {
   const renderStep3 = () => (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-slate-800">Additional context</h2>
-        <p className="text-sm text-slate-400 mt-1">Toggle any that apply — these help determine urgency.</p>
+        <h2 className="text-xl font-bold text-slate-800">{t("triage.step3Title")}</h2>
+        <p className="text-sm text-slate-400 mt-1">{t("triage.step3Subtitle")}</p>
       </div>
 
       <div className="space-y-2">
-        <ContextToggle label="Fever / High Temperature"    icon={<Thermometer className="h-5 w-5" />} value={hasFever}               onChange={setHasFever} />
-        <ContextToggle label="Difficulty Breathing"       icon={<Wind className="h-5 w-5" />}        value={hasBreathingDifficulty} onChange={setHasBreathingDifficulty} />
-        <ContextToggle label="Chest Pain / Tightness"     icon={<Heart className="h-5 w-5" />}       value={hasChestPain}           onChange={setHasChestPain} />
-        <ContextToggle label="Loss of Consciousness"      icon={<Zap className="h-5 w-5" />}         value={hasLossOfConsciousness} onChange={setHasLossOfConsciousness} />
-        <ContextToggle label="Currently Pregnant"         icon={<Activity className="h-5 w-5" />}    value={isPregnant}             onChange={setIsPregnant} />
-        <ContextToggle label="Patient is a Child (< 12)" icon={<Activity className="h-5 w-5" />}    value={isChild}                onChange={setIsChild} />
-        <ContextToggle label="Senior Patient (> 65)"      icon={<Activity className="h-5 w-5" />}    value={isSenior}               onChange={setIsSenior} />
+        <ContextToggle label={t("triage.fever")}                 icon={<Thermometer className="h-5 w-5" />} value={hasFever}               onChange={setHasFever} />
+        <ContextToggle label={t("triage.difficultyBreathing")}    icon={<Wind className="h-5 w-5" />}        value={hasBreathingDifficulty} onChange={setHasBreathingDifficulty} />
+        <ContextToggle label={t("triage.chestPain")}              icon={<Heart className="h-5 w-5" />}       value={hasChestPain}           onChange={setHasChestPain} />
+        <ContextToggle label={t("triage.lossOfConsciousness")}   icon={<Zap className="h-5 w-5" />}         value={hasLossOfConsciousness} onChange={setHasLossOfConsciousness} />
+        <ContextToggle label={t("triage.pregnant")}              icon={<Activity className="h-5 w-5" />}    value={isPregnant}             onChange={setIsPregnant} />
+        <ContextToggle label={t("triage.child")}                 icon={<Activity className="h-5 w-5" />}    value={isChild}                onChange={setIsChild} />
+        <ContextToggle label={t("triage.senior")}                icon={<Activity className="h-5 w-5" />}    value={isSenior}               onChange={setIsSenior} />
       </div>
 
       <div className="space-y-1.5">
         <label className="block text-sm font-semibold text-slate-700">
-          Anything else? <span className="text-slate-400 font-normal">(Optional)</span>
+          {t("triage.anythingElse")} <span className="text-slate-400 font-normal">{t("triage.optional")}</span>
         </label>
         <textarea
           value={additionalContext}
           onChange={e => setAdditionalContext(e.target.value)}
-          placeholder="E.g. diabetic patient, recent surgery, known allergies…"
+          placeholder={t("triage.additionalPlaceholder")}
           rows={3}
           className="w-full border border-slate-300 rounded-lg px-4 py-2.5 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
         />
@@ -387,42 +394,45 @@ export const PatientTriage: React.FC = () => {
       P3: "from-amber-500 to-amber-600",
       P4: "from-teal-600 to-teal-700",
     };
+    const priorityKey = triageResult.priority.toLowerCase();
+    const localizedDeptName = t(`dept.${triageResult.recommendedDeptCode}`) || triageResult.recommendedDeptName;
+    const localizedPriorityLabel = t(`prio.${priorityKey}`) || triageResult.priority;
+    const localizedWait = t(`prio.wait${triageResult.priority}`) || triageResult.estimatedWaitLabel;
+
     return (
       <div className="space-y-5">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">AI Triage Result</h2>
-          <p className="text-sm text-slate-400 mt-1">Based on your inputs, our clinical decision engine has assessed your case.</p>
+          <h2 className="text-xl font-bold text-slate-800">{t("triage.step4Title")}</h2>
+          <p className="text-sm text-slate-400 mt-1">{t("triage.step4Subtitle")}</p>
         </div>
 
         {/* Priority banner */}
         <div className={`rounded-2xl bg-gradient-to-r ${priorityColors[triageResult.priority]} p-5 text-white shadow-lg`}>
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-bold uppercase tracking-widest opacity-80">Clinical Priority</span>
-            <span className="text-xs font-bold opacity-80">Score: {triageResult.score}</span>
+            <span className="text-xs font-bold uppercase tracking-widest opacity-80">{t("triage.clinicalPriority")}</span>
+            <span className="text-xs font-bold opacity-80">{t("triage.priorityScore")} {triageResult.score}</span>
           </div>
           <div className="text-3xl font-extrabold tracking-tight">{triageResult.priority}</div>
           <div className="text-sm font-semibold mt-1 opacity-90">
-            {triageResult.priority === "P1" ? "Critical / Immediate" :
-             triageResult.priority === "P2" ? "High / Urgent" :
-             triageResult.priority === "P3" ? "Moderate / Semi-urgent" : "Routine / Non-urgent"}
+            {localizedPriorityLabel}
           </div>
           <div className="flex items-center gap-2 mt-3 text-xs font-semibold opacity-90">
             <Clock className="h-4 w-4" />
-            {triageResult.estimatedWaitLabel}
+            {localizedWait}
           </div>
         </div>
 
         {/* Department recommendation */}
         <div className={`p-4 rounded-xl border-2 ${triageResult.borderClass} ${triageResult.bgClass}`}>
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Recommended Department</div>
-          <div className={`text-lg font-bold ${triageResult.colorClass}`}>{triageResult.recommendedDeptName}</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">{t("triage.recommendedDept")}</div>
+          <div className={`text-lg font-bold ${triageResult.colorClass}`}>{localizedDeptName}</div>
         </div>
 
         {/* AI Reasoning */}
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
           <div className="flex items-center gap-2 mb-3">
             <Info className="h-4 w-4 text-teal-600" />
-            <span className="text-sm font-bold text-slate-700">Clinical Reasoning</span>
+            <span className="text-sm font-bold text-slate-700">{t("triage.clinicalReasoning")}</span>
           </div>
           {triageResult.reasoning.map((line, idx) => (
             <div key={idx} className="flex items-start gap-2 text-xs text-slate-600">
@@ -433,7 +443,7 @@ export const PatientTriage: React.FC = () => {
         </div>
 
         <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 text-xs text-amber-700">
-          ⚠️ <strong>Disclaimer:</strong> This is an AI-assisted routing aid only. Clinical priority is assigned by qualified healthcare staff upon arrival.
+          ⚠️ {t("triage.disclaimerNotice")}
         </div>
       </div>
     );
@@ -443,14 +453,17 @@ export const PatientTriage: React.FC = () => {
 
   const renderStep5 = () => {
     if (!generatedVisit || !triageResult) return null;
+    const localizedDeptName = t(`dept.${triageResult.recommendedDeptCode}`) || triageResult.recommendedDeptName;
+    const localizedWait = t(`prio.wait${triageResult.priority}`) || triageResult.estimatedWaitLabel;
+
     return (
       <div className="space-y-5 text-center">
         <div className="h-16 w-16 rounded-full bg-teal-100 flex items-center justify-center mx-auto">
           <CheckCircle2 className="h-9 w-9 text-teal-600" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-slate-800">You're in the queue!</h2>
-          <p className="text-sm text-slate-400 mt-1">Your triage has been submitted. Please proceed to the department.</p>
+          <h2 className="text-xl font-bold text-slate-800">{t("triage.step5Title")}</h2>
+          <p className="text-sm text-slate-400 mt-1">{t("triage.step5Subtitle")}</p>
         </div>
 
         {/* Token card */}
@@ -458,17 +471,17 @@ export const PatientTriage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Ticket className={`h-5 w-5 ${triageResult.colorClass}`} />
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Queue Token</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("patient.opdTicket")}</span>
             </div>
             <Badge variant={triageResult.priorityCode as any}>{triageResult.priority}</Badge>
           </div>
           <div className={`text-5xl font-extrabold tracking-tight ${triageResult.colorClass}`}>
             {generatedVisit.tokenNumber}
           </div>
-          <div className="text-sm font-semibold text-slate-700">{triageResult.recommendedDeptName}</div>
+          <div className="text-sm font-semibold text-slate-700">{localizedDeptName}</div>
           <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
             <Clock className="h-3.5 w-3.5" />
-            Est. wait: {triageResult.estimatedWaitLabel}
+            {t("patient.estWait")}: {localizedWait}
           </div>
           <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
             <QrCode className="h-4 w-4" />
@@ -477,7 +490,7 @@ export const PatientTriage: React.FC = () => {
         </div>
 
         <div className="text-xs text-slate-400 leading-relaxed">
-          You will be called by your token number. Please stay in the waiting area and monitor the public display screen.
+          {t("triage.step5Subtitle")}
         </div>
 
         <Button
@@ -485,7 +498,7 @@ export const PatientTriage: React.FC = () => {
           variant="outline"
           className="w-full"
         >
-          Return to My Dashboard
+          {t("triage.viewDashboard")}
         </Button>
       </div>
     );
@@ -512,12 +525,12 @@ export const PatientTriage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">
-              {getTranslation("triageTitle", lang)}
+              {t("triage.title")}
             </h1>
             <Badge variant="neutral">Phase 11 · Multi-Lingual Kiosk Touch</Badge>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Hi <span className="font-semibold text-teal-700">{patientName}</span> &mdash; {getTranslation("triageSubtitle", lang)}
+            {t("triage.subtitle")}
           </p>
         </div>
 
@@ -543,12 +556,12 @@ export const PatientTriage: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => speakTriageQuestion(getTranslation("triageSubtitle", lang), lang)}
+            onClick={() => speakTriageQuestion(t("triage.subtitle"), lang)}
             title="Read triage instructions out loud"
             className="text-xs"
           >
             <Volume2 className="h-4 w-4 text-teal-600 mr-1" />
-            <span className="hidden sm:inline">Audio</span>
+            <span className="hidden sm:inline">{t("triage.readOutLoud")}</span>
           </Button>
 
           {step < 5 && (
@@ -556,7 +569,7 @@ export const PatientTriage: React.FC = () => {
               onClick={() => navigate("/patient")}
               className="text-xs text-slate-400 hover:text-slate-600 font-semibold transition-colors"
             >
-              Cancel ✕
+              {t("btn.cancel")} ✕
             </button>
           )}
         </div>
@@ -565,7 +578,7 @@ export const PatientTriage: React.FC = () => {
       {/* Stepper */}
       {step < 5 && (
         <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 shadow-sm">
-          <Stepper steps={TRIAGE_STEPS} currentStep={step} />
+          <Stepper steps={triageStepsLocalized} currentStep={step} />
         </div>
       )}
 
@@ -594,20 +607,20 @@ export const PatientTriage: React.FC = () => {
       {step < 5 && step !== 0 && (
         <div className="flex items-center justify-between gap-4">
           <Button variant="outline" onClick={goBack} disabled={step === 0}>
-            <ArrowLeft className="h-4 w-4 mr-1.5" /> Back
+            <ArrowLeft className="h-4 w-4 mr-1.5" /> {t("btn.back")}
           </Button>
 
           {step < 4 ? (
             <Button onClick={handleNext} disabled={!canProceed}>
               {step === 3 ? (
-                <><Activity className="h-4 w-4 mr-1.5" /> Run AI Analysis</>
+                <><Activity className="h-4 w-4 mr-1.5" /> {t("triage.step4Title")}</>
               ) : (
-                <>Continue <ArrowRight className="h-4 w-4 ml-1.5" /></>
+                <>{t("btn.continue")} <ArrowRight className="h-4 w-4 ml-1.5" /></>
               )}
             </Button>
           ) : (
             <Button onClick={handleNext} isLoading={isSubmitting} className="shadow-md">
-              <Ticket className="h-4 w-4 mr-1.5" /> Confirm & Get Token
+              <Ticket className="h-4 w-4 mr-1.5" /> {t("triage.confirmGetToken")}
             </Button>
           )}
         </div>

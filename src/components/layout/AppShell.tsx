@@ -15,6 +15,8 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import { LanguageSwitcher } from "../ui/LanguageSwitcher";
 import type { UserRole } from "../../utils/mockAuth";
 
 interface AppShellProps {
@@ -56,6 +58,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, profile, role, signOut } = useAuth();
+  const { t } = useLanguage();
 
   useEffect(() => {
     const unsubscribe = initOfflineSyncManager((onlineStatus, pending) => {
@@ -66,10 +69,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, []);
 
   const allNavItems = [
-    { label: "Patient Dashboard", path: "/patient", icon: UserIcon, roles: ["PATIENT"] },
-    { label: "Staff Dashboard", path: "/staff", icon: Users, roles: ["DEPARTMENT_STAFF", "DOCTOR"] },
-    { label: "Hospital Admin", path: "/admin", icon: Settings, roles: ["HOSPITAL_ADMIN"] },
-    { label: "Public Queue", path: "/public-display", icon: Tv, roles: [] }, // always visible
+    { label: t("nav.patientDashboard"), path: "/patient", icon: UserIcon, roles: ["PATIENT"] },
+    { label: t("nav.staffDashboard"), path: "/staff", icon: Users, roles: ["DEPARTMENT_STAFF", "DOCTOR"] },
+    { label: t("nav.hospitalAdmin"), path: "/admin", icon: Settings, roles: ["HOSPITAL_ADMIN"] },
+    { label: t("nav.publicQueue"), path: "/public-display", icon: Tv, roles: [] }, // always visible
   ];
 
   // Filter nav items based on authenticated role; always show Public Queue
@@ -146,8 +149,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               })}
             </nav>
 
-            {/* Right side — auth & system health */}
+            {/* Right side — auth & system health & language switcher */}
             <div className="hidden lg:flex items-center gap-3">
+              {/* Language Switcher */}
+              <LanguageSwitcher />
+
               {/* System Health Diagnostic Pill Button */}
               <button
                 onClick={() => setIsHealthModalOpen(true)}
@@ -257,24 +263,30 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 </Link>
               );
             })}
-            <div className="pt-4 pb-2 border-t border-slate-100 px-3 flex flex-wrap gap-2 items-center justify-between">
-              {isAuthenticated && role ? (
-                <>
-                  <span className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${ROLE_COLOR[role]}`}>
-                    {ROLE_LABEL[role]} · {profile?.fullName ?? user?.email?.split("@")[0]}
-                  </span>
-                  <button
-                    onClick={handleSignOut}
-                    className="flex items-center gap-1.5 text-xs text-rose-600 font-semibold"
-                  >
-                    <LogOut className="h-3.5 w-3.5" /> Sign Out
-                  </button>
-                </>
-              ) : (
-                <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-1.5 text-xs text-teal-600 font-semibold">
-                  <LogIn className="h-3.5 w-3.5" /> Sign In
-                </Link>
-              )}
+            <div className="pt-4 pb-2 border-t border-slate-100 px-3 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500">{t("lang.toggle")}</span>
+                <LanguageSwitcher />
+              </div>
+              <div className="flex flex-wrap gap-2 items-center justify-between pt-1">
+                {isAuthenticated && role ? (
+                  <>
+                    <span className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${ROLE_COLOR[role]}`}>
+                      {ROLE_LABEL[role]} · {profile?.fullName ?? user?.email?.split("@")[0]}
+                    </span>
+                    <button
+                      onClick={handleSignOut}
+                      className="flex items-center gap-1.5 text-xs text-rose-600 font-semibold"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <Link to="/login" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-1.5 text-xs text-teal-600 font-semibold">
+                    <LogIn className="h-3.5 w-3.5" /> Sign In
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -294,17 +306,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 <Activity className="h-5 w-5 text-teal-500" />
                 <span>OPDFlow AI</span>
               </div>
-              <p className="text-sm text-slate-500">Government-Hospital OPD Queue Triage &amp; flow management system.</p>
+              <p className="text-sm text-slate-500">{t("footer.rights")}</p>
             </div>
-            <div className="flex gap-6 text-sm">
-              <Link to="/patient" className="hover:text-white transition-colors">Patient Hub</Link>
-              <Link to="/staff" className="hover:text-white transition-colors">Staff Hub</Link>
-              <Link to="/admin" className="hover:text-white transition-colors">Admin Hub</Link>
-              <Link to="/public-display" className="hover:text-white transition-colors">Public Screen</Link>
+            <div className="flex flex-wrap justify-center gap-6 text-sm">
+              <Link to="/patient" className="hover:text-white transition-colors">{t("nav.patientDashboard")}</Link>
+              <Link to="/staff" className="hover:text-white transition-colors">{t("nav.staffDashboard")}</Link>
+              <Link to="/admin" className="hover:text-white transition-colors">{t("nav.hospitalAdmin")}</Link>
+              <Link to="/public-display" className="hover:text-white transition-colors">{t("nav.publicQueue")}</Link>
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-slate-800 text-center text-xs text-slate-600">
-            &copy; {new Date().getFullYear()} OPDFlow AI System. Built for AI-driven Government Hospital Queue Triage.
+            &copy; {new Date().getFullYear()} OPDFlow AI System. {t("footer.disclaimer")}
           </div>
         </div>
       </footer>

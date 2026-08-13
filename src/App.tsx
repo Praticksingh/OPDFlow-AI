@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { LanguageProvider } from "./context/LanguageContext";
 import { AppShell } from "./components/layout/AppShell";
 import { ProtectedRoute } from "./components/routing/ProtectedRoute";
 import { PublicOnlyRoute } from "./components/routing/PublicOnlyRoute";
@@ -23,7 +24,8 @@ import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
 const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
         <Routes>
           {/* ── Public auth routes (redirect away if already signed in) ── */}
           <Route
@@ -122,7 +124,8 @@ const App: React.FC = () => {
           />
         </Routes>
       </AuthProvider>
-    </BrowserRouter>
+    </LanguageProvider>
+  </BrowserRouter>
   );
 };
 

@@ -12,13 +12,15 @@ import {
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { useMockDB } from "../hooks/useMockDB";
+import { useLanguage } from "../context/LanguageContext";
 import { subscribeToTVBroadcast, speakMedicalCall } from "../utils/broadcastEngine";
 
 export const PublicDisplayPlaceholder: React.FC = () => {
   const [selectedDept, setSelectedDept] = useState("CARD");
   const [autoAnnounce, setAutoAnnounce] = useState(true);
   const [viewMode, setViewMode] = useState<"SINGLE_DEPT" | "HOSPITAL_GRID">("SINGLE_DEPT");
-  const [language, setLanguage] = useState<"EN" | "HI">("EN");
+  const { language, setLanguage, t } = useLanguage();
+  const tvLang = language === "hi" ? "HI" : "EN";
   const speechRate = 0.9;
   const [flashToken, setFlashToken] = useState<string | null>(null);
 
@@ -32,7 +34,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
     setFlashToken(token);
     setTimeout(() => setFlashToken(null), 5000);
     if (autoAnnounce) {
-      speakMedicalCall(token, deptName, room, language, speechRate);
+      speakMedicalCall(token, deptName, room, tvLang, speechRate);
     }
   };
 
@@ -49,7 +51,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
     });
 
     return () => unsubscribe();
-  }, [viewMode, selectedDept, autoAnnounce, language, speechRate]);
+  }, [viewMode, selectedDept, autoAnnounce, tvLang, speechRate]);
 
   // Auto announcement trigger when nowServing changes locally
   useEffect(() => {
@@ -66,7 +68,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
         <div className="flex items-center gap-2 flex-wrap">
           <Tv className="h-5 w-5 text-slate-400" />
-          <span className="text-sm font-semibold text-slate-700">Clinic TV Display Monitor</span>
+          <span className="text-sm font-semibold text-slate-700">{t("public.title")}</span>
           <Badge variant="neutral">Phase 6 · Live TV & Broadcast</Badge>
         </div>
 
@@ -81,7 +83,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
                 viewMode === "SINGLE_DEPT" ? "bg-white text-slate-900 shadow-xs font-bold" : "text-slate-500 hover:text-slate-700"
               }`}
             >
-              Single Clinic
+              {t("public.singleClinic")}
             </button>
             <button
               onClick={() => setViewMode("HOSPITAL_GRID")}
@@ -90,7 +92,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
               }`}
             >
               <Grid className="h-3.5 w-3.5" />
-              <span>Hospital Grid Ticker</span>
+              <span>{t("public.hospitalGrid")}</span>
             </button>
           </div>
 
@@ -102,7 +104,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
               className="text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
             >
               {db.departments.map((d) => (
-                <option key={d.code} value={d.code}>{d.name} ({d.room})</option>
+                <option key={d.code} value={d.code}>{t(`dept.${d.code}`) || d.name} ({d.room})</option>
               ))}
             </select>
           )}
@@ -111,14 +113,14 @@ export const PublicDisplayPlaceholder: React.FC = () => {
           <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 font-semibold">
             <Globe className="h-3.5 w-3.5 text-slate-400 ml-1 mr-0.5" />
             <button
-              onClick={() => setLanguage("EN")}
-              className={`px-2 py-0.5 rounded transition-colors ${language === "EN" ? "bg-white text-teal-700 font-bold" : "text-slate-500"}`}
+              onClick={() => setLanguage("en")}
+              className={`px-2 py-0.5 rounded transition-colors ${language === "en" ? "bg-white text-teal-700 font-bold" : "text-slate-500"}`}
             >
               ENG
             </button>
             <button
-              onClick={() => setLanguage("HI")}
-              className={`px-2 py-0.5 rounded transition-colors ${language === "HI" ? "bg-white text-teal-700 font-bold" : "text-slate-500"}`}
+              onClick={() => setLanguage("hi")}
+              className={`px-2 py-0.5 rounded transition-colors ${language === "hi" ? "bg-white text-teal-700 font-bold" : "text-slate-500"}`}
             >
               HIN
             </button>
@@ -138,7 +140,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
           <Button 
             variant="outline" 
             size="sm"
-            onClick={() => speakMedicalCall(currentDept.nowServing || "C-028", currentDept.name, currentDept.room, language, speechRate)}
+            onClick={() => speakMedicalCall(currentDept.nowServing || "C-028", t(`dept.${currentDept.code}`) || currentDept.name, currentDept.room, tvLang, speechRate)}
             title="Simulate Voice Announcement"
           >
             <Volume2 className="h-4 w-4 text-teal-600 mr-1" />
@@ -158,13 +160,13 @@ export const PublicDisplayPlaceholder: React.FC = () => {
                 <Building className="h-5 w-5 text-slate-950" />
               </div>
               <span className="text-lg sm:text-2xl font-bold tracking-tight text-slate-100 uppercase">
-                {currentDept.name} &mdash; {currentDept.room}
+                {t(`dept.${currentDept.code}`) || currentDept.name} &mdash; {currentDept.room}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-600 animate-ping" />
               <span className="text-xs sm:text-sm font-mono text-slate-500 font-semibold tracking-widest">
-                LIVE BROADCAST ({language})
+                LIVE BROADCAST ({language.toUpperCase()})
               </span>
             </div>
           </div>
@@ -173,7 +175,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
           {currentDept.nowServing ? (
             <div className="space-y-6">
               <span className="block text-slate-400 text-lg sm:text-xl font-bold tracking-widest uppercase">
-                NOW SERVING
+                {t("public.nowServing")}
               </span>
               <div className={`text-7xl sm:text-9xl font-black tracking-tight font-mono transition-all duration-300 ${
                 flashToken === currentDept.nowServing ? "text-amber-400 scale-105 animate-bounce drop-shadow-[0_0_25px_rgba(251,191,36,0.6)]" : "text-teal-400 drop-shadow-[0_0_15px_rgba(20,184,166,0.15)]"
@@ -181,7 +183,7 @@ export const PublicDisplayPlaceholder: React.FC = () => {
                 {currentDept.nowServing}
               </div>
               <p className="text-2xl sm:text-3xl text-slate-100 font-bold tracking-tight">
-                Please proceed to <span className="underline decoration-teal-500 decoration-2 underline-offset-4">{currentDept.room}</span>
+                {t("public.proceedTo")} <span className="underline decoration-teal-500 decoration-2 underline-offset-4">{currentDept.room}</span>
               </p>
             </div>
           ) : (
@@ -190,21 +192,15 @@ export const PublicDisplayPlaceholder: React.FC = () => {
                 DEPT QUEUE STATUS
               </span>
               <div className="text-4xl sm:text-6xl font-black tracking-tight text-slate-600 uppercase">
-                {currentDept.status === "PAUSED" ? "Queue Paused" : currentDept.status === "ON_BREAK" ? "On Break" : "No Active Calls"}
+                {t("public.noTokenCalled")}
               </div>
-              <p className="text-sm sm:text-base text-slate-400 max-w-sm mx-auto">
-                {currentDept.status === "ACTIVE" 
-                  ? "Waiting for the clinician to call the next token. Please watch the monitor."
-                  : "This clinic is temporarily not calling tokens. Contact the front reception desk for assistance."
-                }
-              </p>
             </div>
           )}
 
           {/* Next Tokens Row */}
           <div className="border-t border-slate-800 pt-8 flex flex-col sm:flex-row justify-between items-center gap-6">
             <span className="text-slate-400 text-sm sm:text-base font-bold tracking-wider uppercase">
-              NEXT WAITING TO BE CALLED:
+              {t("public.nextWaiting")}
             </span>
             {currentDept.nextTokens.length > 0 ? (
               <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 font-mono text-xl sm:text-3xl font-extrabold text-slate-300">

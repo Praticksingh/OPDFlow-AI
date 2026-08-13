@@ -14,9 +14,11 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { useMockDB } from "../hooks/useMockDB";
+import { useLanguage } from "../context/LanguageContext";
 
 export const Landing: React.FC = () => {
   const db = useMockDB();
+  const { t } = useLanguage();
   
   // Calculate dynamic stats
   const totalWaiting = db.departments.reduce((acc, dept) => acc + dept.waiting, 0);
@@ -68,13 +70,13 @@ export const Landing: React.FC = () => {
       <div className="text-center max-w-3xl mx-auto space-y-6 pt-6">
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-semibold uppercase tracking-wider shadow-sm animate-pulse-subtle">
           <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-          <span>Intelligent Queue Management</span>
+          <span>{t("landing.badge")}</span>
         </div>
         <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-800 tracking-tight leading-tight">
-          Streamlining Hospital Flow with <span className="text-gradient">AI Triage</span>
+          {t("landing.title")}
         </h1>
         <p className="text-lg text-slate-600 leading-relaxed">
-          OPDFlow AI helps public healthcare clinics optimize wait times, prioritize critical cases deterministic-first, and coordinate QR-based patient flow securely.
+          {t("landing.subtitle")}
         </p>
       </div>
 
@@ -85,8 +87,8 @@ export const Landing: React.FC = () => {
             <Heart className="h-6 w-6" />
           </div>
           <div>
-            <span className="block text-2xl font-bold text-slate-800">{totalWaiting} Patients</span>
-            <span className="text-xs text-slate-500 font-medium">Waiting in Active Queues</span>
+            <span className="block text-2xl font-bold text-slate-800">{totalWaiting} {t("landing.patientsWaiting")}</span>
+            <span className="text-xs text-slate-500 font-medium">{t("landing.waitingDesc")}</span>
           </div>
         </div>
         
@@ -95,8 +97,8 @@ export const Landing: React.FC = () => {
             <Clock className="h-6 w-6" />
           </div>
           <div>
-            <span className="block text-2xl font-bold text-slate-800">{totalTreating} Active</span>
-            <span className="text-xs text-slate-500 font-medium">Clinical Treatments in Progress</span>
+            <span className="block text-2xl font-bold text-slate-800">{totalTreating} {t("landing.activeTreatments")}</span>
+            <span className="text-xs text-slate-500 font-medium">{t("landing.treatmentsDesc")}</span>
           </div>
         </div>
 
